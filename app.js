@@ -276,8 +276,8 @@ const roundStep = (x, st) => Math.round(x/st)*st;
 function incFor(ex, w){ const st = stepOf(ex); if (!w) return st; return Math.max(st, roundStep(w*(isLower(ex)?0.05:0.025), st)); }
 const incOf = ex => stepOf(ex);
 const PROG_MODES = {
-  fast:   {name:'ก. ขึ้นเร็ว (Double Progression แบบ Helms)', short:'ครบช่วงบน 1 ครั้ง → เพิ่ม', desc:'ทุกเซ็ตทำได้ถึงจำนวนครั้งสูงสุดของช่วงในครั้งเดียว ครั้งหน้าเพิ่มน้ำหนักเลย — เหมาะกับมือใหม่หรือคนที่กลับมาเริ่มใหม่ น้ำหนักขึ้นเร็ว'},
-  confirm:{name:'ข. ขึ้นแบบยืนยัน 2 ครั้ง (กฎ 2-for-2 ของ NSCA)', short:'ครบช่วงบน 2 ครั้งติด → เพิ่ม', desc:'ต้องทำได้ถึงจำนวนครั้งสูงสุดของช่วงทุกเซ็ต 2 ครั้งติดกันที่เล่นท่านี้ ถึงจะเพิ่มน้ำหนัก — ช้ากว่าแต่ชัวร์ว่าแข็งแรงขึ้นจริง เหมาะกับคนที่เล่นมานาน'}
+  fast:   {name:'ก. ขึ้นเร็ว (Double Progression แบบ Helms)', short:'ครบช่วงบน 1 ครั้ง → เพิ่ม', desc:'เซ็ตที่ใช้น้ำหนักสูงสุด (อย่างน้อย 2 เซ็ต) ทำได้ถึงจำนวนครั้งสูงสุดของช่วงในครั้งเดียว ครั้งหน้าเพิ่มน้ำหนักเลย — เหมาะกับมือใหม่หรือคนที่กลับมาเริ่มใหม่ น้ำหนักขึ้นเร็ว'},
+  confirm:{name:'ข. ขึ้นแบบยืนยัน 2 ครั้ง (กฎ 2-for-2 ของ NSCA)', short:'ครบช่วงบน 2 ครั้งติด → เพิ่ม', desc:'เซ็ตที่ใช้น้ำหนักสูงสุด (อย่างน้อย 2 เซ็ต) ต้องทำได้ถึงจำนวนครั้งสูงสุดของช่วง 2 ครั้งติดกันที่เล่นท่านี้ ถึงจะเพิ่มน้ำหนัก — ช้ากว่าแต่ชัวร์ว่าแข็งแรงขึ้นจริง เหมาะกับคนที่เล่นมานาน'}
 };
 const progMode = () => PROG_MODES[settings?.progMode] ? settings.progMode : 'fast';
 // ท่าทดแทน (กล้ามเดียวกัน)
@@ -878,7 +878,7 @@ function collectWorkout(){
     const fx = card.querySelector(`.fixw[data-k="${k}"][data-i="${i}"][data-j="${b.dataset.j}"]`);
     return {w: fx ? num(fx.dataset.w) : q('w'), reps:q('reps'), done:b.classList.contains('on')};
   });
-  const w = {day:key, cycle:settings?.cycle||1, week:wi.idx+1};
+  const w = {day:key, cycle:settings?.cycle||1, week: wi.notStarted ? 0 : wi.idx+1, ...(wi.notStarted ? {prestart:true} : {calWeek: wi.idx+1})};
   if (sess.start){ w.startedAt = sess.start; w.lastSetAt = sess.last; w.endedAt = sess.end; w.durationMin = sessMin(); }
   if (day.main){
     const ls = liftState(day.main, curDate), tm = ls.tm, mw = WAVES[ls.idx], ms = read('m',0);
@@ -934,9 +934,11 @@ function perfHistory(name, beforeDate, dayKey){
       const sets = a.log.filter(s => s.w!=null && s.reps!=null);
       if (!sets.length) continue;
       const w = Math.max(...sets.map(s=>s.w)), top = sets.filter(s=>s.w===w);
-      p = {date:l.date, w, reps:Math.min(...top.map(s=>s.reps)), first:sets[0].reps, firstW:sets[0].w, sets:sets.length, log:sets, day:l.dayType||l.workout?.day};
-    } else if (a.w!=null && a.reps!=null) p = {date:l.date, w:a.w, reps:a.reps, first:a.reps, firstW:a.w, sets:a.sets, log:[{w:a.w, reps:a.reps}], day:l.dayType||l.workout?.day};
+      // เซ็ตทำงาน = เซ็ตที่ใช้น้ำหนักสูงสุดของวันนั้น · เซ็ตที่เบากว่านับเป็นเซ็ตวอร์ม ไม่เอามาตัดสิน
+      p = {date:l.date, w, top:top.map(s=>s.reps), reps:Math.min(...top.map(s=>s.reps)), first:top[0].reps, sets:sets.length, log:sets, day:l.dayType||l.workout?.day};
+    } else if (a.w!=null && a.reps!=null) p = {date:l.date, w:a.w, top:Array(Math.max(1, a.sets||1)).fill(a.reps), reps:a.reps, first:a.reps, sets:a.sets, log:[{w:a.w, reps:a.reps}], day:l.dayType||l.workout?.day};
     if (!p) continue;
+    p.deload = (l.workout.calWeek ?? l.workout.week) === 4;       // สัปดาห์ Deload ไม่เอามาตัดสินเพิ่ม/ลด
     (dayKey && p.day!==dayKey ? other : out).push(p);
   }
   return out.length ? out : other;
@@ -948,11 +950,19 @@ function lastMain(lift, beforeDate){
   return null;
 }
 const isFail = ex => ex?.e==='0' || ex?.e==='0p';
-function needFor(ex, w){                                        // จำนวนครั้งขั้นต่ำทุกเซ็ตก่อนเพิ่มน้ำหนัก (ใช้ภายใน ไม่โชว์เลขให้ผู้ใช้)
+// ================= กฎเพิ่ม/ลดน้ำหนักท่าเสริม (ที่เดียว ใช้ทั้งหน้าวันนี้ · ป้ายเขียว · แท็บก้าวหน้า · สรุปให้โค้ช) =================
+// 1) เซ็ตทำงาน = เซ็ตที่ใช้น้ำหนักสูงสุดของวันนั้น (เซ็ตเบากว่า = วอร์ม ไม่นับ)
+// 2) เพิ่มเมื่อ: น้ำหนักสูงสุดมีอย่างน้อย TOP_REQ เซ็ต และทุกเซ็ตนั้นได้ถึงเกณฑ์ (ช่วงบน · ท่าที่ขั้นเครื่องห่างเกิน 10% ต้องเกินช่วงอีก 2 ครั้ง)
+// 3) โหมด ข. ต้องถึงเกณฑ์ 2 ครั้งติดที่น้ำหนักเดิม · 4) เซ็ตทำงานเซ็ตแรกต่ำกว่าช่วง 2 ครั้งติด → ลด · 5) สัปดาห์ Deload ไม่นับ
+const TOP_REQ = 2;
+const reqTop = ex => Math.min(TOP_REQ, Math.max(1, ex?.s || TOP_REQ));
+function needFor(ex, w){                                        // จำนวนครั้งขั้นต่ำของทุกเซ็ตทำงานก่อนเพิ่มน้ำหนัก (ใช้ภายใน ไม่โชว์เลขให้ผู้ใช้)
   const {hi} = repRange(ex.r); if (hi==null) return null;
   const st = stepOf(ex), big = w > 0 && st/w > 0.10;            // ขั้นเครื่องห่างเกิน 10% → ต้องเกินช่วงอีก 2 ครั้ง
   return big ? hi + 2 : hi;
 }
+const reached = (ex, p) => { const need = p ? needFor(ex, p.w) : null; return !!(p && need!=null && p.top.length >= reqTop(ex) && p.reps >= need); };
+const workHist = (ex, beforeDate, dayKey) => { const all = perfHistory(ex.n, beforeDate, dayKey), work = all.filter(p => !p.deload); return work.length ? work : all; };
 // ป้ายสด: กรอกครบทุกเซ็ตแล้วถึงเกณฑ์หรือยัง
 function upNextState(ex, card, i){
   if (!ex) return null;
@@ -965,33 +975,37 @@ function upNextState(ex, card, i){
     sets.push({w, r});
   }
   if (!sets.length) return null;
-  const w = Math.max(...sets.map(s=>s.w)), need = needFor(ex, w);
-  if (need==null || sets.some(s => s.w!==w) || Math.min(...sets.map(s=>s.r)) < need) return null;
+  const w = Math.max(...sets.map(s=>s.w)), top = sets.filter(s => s.w===w).map(s => s.r);
+  const cur = {w, top, reps:Math.min(...top)}, need = needFor(ex, w), req = reqTop(ex);
+  if (need==null || cur.reps < need) return null;
+  if (top.length < req) return {ok:false, text:`${fmt(w)} กก. ถึงเกณฑ์แล้ว แต่ได้เซ็ตเดียว · ต้องได้อย่างน้อย ${req} เซ็ตถึงจะเพิ่มน้ำหนัก`};
   if (progMode()==='confirm'){
-    const prev = perfHistory(ex.n, curDate, dayTypeFor(curDate))[0];
-    if (!(prev && prev.w===w && prev.reps >= need)) return {ok:false, text:'✓ ถึงเกณฑ์แล้ว 1 ครั้ง · ครั้งหน้าทำได้อีกจะเพิ่มน้ำหนัก'};
+    const prev = workHist(ex, curDate, dayTypeFor(curDate))[0];
+    if (!(prev && prev.w===w && reached(ex, prev))) return {ok:false, text:'✓ ถึงเกณฑ์แล้ว 1 ครั้ง · ครั้งหน้าทำได้อีกจะเพิ่มน้ำหนัก'};
   }
   return {ok:true, text:'✓ ครั้งหน้าเพิ่มน้ำหนัก'};
 }
-function suggestion(ex, widx, forDate){
-  const {lo, hi} = repRange(ex.r), dayKey = forDate ? dayTypeFor(forDate) : null;
-  const hist = perfHistory(ex.n, forDate, dayKey), last = hist[0];
+function suggestion(ex, widx, forDate, dayKeyOv){
+  const {lo, hi} = repRange(ex.r), dayKey = dayKeyOv ?? (forDate ? dayTypeFor(forDate) : null);
+  const hist = workHist(ex, forDate, dayKey), last = hist[0];
   if (!last) return {w:null, text:`ครั้งแรก: เลือกน้ำหนักที่ทำได้ประมาณ ${lo}–${hi} ครั้งตามความหนักที่กำหนด แล้วกรอกไว้ ครั้งหน้าระบบจะแนะนำให้`};
-  const repsTxt = p => p.log.filter(s => s.w===p.w).map(s => s.reps).join(', ');
-  const was = `ครั้งก่อน ${fmt(last.w)} กก. × ${repsTxt(last)}`;
+  const was = `ครั้งก่อน ${fmt(last.w)} กก. × ${last.top.join(', ')}`;
   if (widx===3) return {w:last.w, text:`Deload: ใช้ ${fmt(last.w)} กก. เท่าเดิม ทำครึ่งเซ็ต เหลือแรง 2–3 ครั้ง`};
   if (lo==null || hi==null) return {w:last.w, text:`${was} → ใช้น้ำหนักเดิม`};
-  const st = stepOf(ex), inc = incFor(ex, last.w);
-  const big = last.w > 0 && st/last.w > 0.10;                 // ขั้นเครื่องห่างเกิน 10% → ต้องเกินช่วงอีก 2 ครั้งก่อน
-  const need = big ? hi + 2 : hi;
-  const topOK = p => p && p.reps >= need;                       // ทุกเซ็ตที่น้ำหนักสูงสุดถึงเป้า
+  const st = stepOf(ex), inc = incFor(ex, last.w), req = reqTop(ex);
   const pct = w => Math.round(inc/w*100);
-  if (topOK(last)){
-    const confirmed = progMode()==='fast' || (hist[1] && hist[1].w===last.w && topOK(hist[1]));
+  if (reached(ex, last)){
+    const confirmed = progMode()==='fast' || (hist[1] && hist[1].w===last.w && reached(ex, hist[1]));
     if (confirmed) return {w:last.w+inc, up:true, text:`${was} ถึงเกณฑ์${progMode()==='confirm'?' 2 ครั้งติด':''} → เพิ่มเป็น ${fmt(last.w+inc)} กก. (+${pct(last.w)}%) จำนวนครั้งจะลดลงมาอยู่ต้นช่วง เป็นเรื่องปกติ`};
     return {w:last.w, text:`${was} ถึงเกณฑ์แล้ว 1 ครั้ง → ใช้น้ำหนักเดิม ถ้าครั้งนี้ทำได้อีก ครั้งหน้าเพิ่มเป็น ${fmt(last.w+inc)} กก.`};
   }
-  if (last.first!=null && last.first < lo && last.firstW===last.w){
+  if (last.top.length < req){                                   // น้ำหนักสูงสุดเล่นได้เซ็ตเดียว → ยังไม่เพิ่ม
+    const all = last.log.map(s => `${fmt(s.w)}×${s.reps}`).join(', ');
+    if (last.reps >= lo) return {w:last.w, text:`ครั้งก่อนขึ้น ${fmt(last.w)} กก. ได้เซ็ตเดียว (${all}) → ครั้งนี้ใช้ ${fmt(last.w)} กก. ให้ได้อย่างน้อย ${req} เซ็ต ถึงเกณฑ์ครบแล้วครั้งหน้าจะเพิ่มให้`};
+    const ok = last.log.filter(s => s.w < last.w && s.reps >= lo), w2 = ok.length ? Math.max(...ok.map(s => s.w)) : last.w;
+    return {w:w2, text:`ครั้งก่อน ${all} — ${fmt(last.w)} กก. ได้ไม่ถึง ${lo} ครั้ง → ครั้งนี้ใช้ ${fmt(w2)} กก. ให้ได้อย่างน้อย ${req} เซ็ต`};
+  }
+  if (last.first!=null && last.first < lo){
     const prev = hist[1], twice = prev && prev.w===last.w && prev.first!=null && prev.first < lo;
     if (twice){
       const miss = Math.round(((lo-last.first)+(lo-prev.first))/2);
@@ -1001,6 +1015,13 @@ function suggestion(ex, widx, forDate){
     return {w:last.w, text:`${was} เซ็ตแรกต่ำกว่า ${lo} ครั้ง → ใช้น้ำหนักเดิมอีกครั้ง ถ้ายังไม่ถึง ${lo} ครั้งหน้าจะลดให้`};
   }
   return {w:last.w, text: isFail(ex) ? `${was} → ใช้น้ำหนักเดิม เล่นจนหมดแรงต่อไป ทำได้มากขึ้นอีกนิดจะเพิ่มให้` : `${was} → ใช้น้ำหนักเดิม พยายามเพิ่มจำนวนครั้งทุกเซ็ต (ยังเหลือแรง 1 ครั้ง)`};
+}
+// น้ำหนักที่เว็บจะแนะนำ "ครั้งหน้า" ของท่านี้ (อิงวันฝึกล่าสุดที่เล่นท่านี้) — ใช้ในแท็บก้าวหน้าและสรุปให้โค้ช
+function nextFor(name){
+  const ex = exMeta(name); if (!ex) return null;
+  const lastAny = perfHistory(name)[0]; if (!lastAny) return null;
+  const s = suggestion(ex, 0, null, lastAny.day || null);
+  return {w:s.w, up:!!s.up, down:!!s.down, text:s.text};
 }
 function effLabel(e, isLast, deload){
   if (deload) return 'เหลือแรง 2–3';
@@ -1199,11 +1220,18 @@ function coachDetail(c, when, daily){
   const parsed = coachParseTraining(c.training);
   const exs = (Array.isArray(c.exercises) ? c.exercises.filter(x => x && x.name) : []).map(x => { const o = parsed?.by[x.name] || {};
     return {...x, range: x.range || o.range || '', muscle: x.muscle || o.muscle || '', sets: Array.isArray(x.sets) && x.sets.length ? x.sets : (o.sets || []), note: x.note || '', comment: x.comment || o.comment || ''}; });
+  // ถ้าตัวเลข "ครั้งหน้า" ของโค้ชไม่ตรงกับกฎของเว็บ (และยังไม่ได้เล่นท่านี้ใหม่หลังรายงาน) → โชว์ตัวเลขของเว็บกำกับ เว็บเป็นตัวตัดสิน
+  const siteNext = x => { try {
+    if (!daily || !c.date || !x.next) return '';
+    const nx = nextFor(x.name), lastD = perfHistory(x.name)[0]?.date, cw = parseFloat(String(x.next));
+    if (!nx || nx.w == null || !isFinite(cw) || Math.abs(cw - nx.w) < 0.01 || (lastD && lastD > c.date)) return '';
+    return `<div class="cg-fix">⚠ เว็บคำนวณครั้งหน้า = <b>${fmt(nx.w)} กก.</b> (ใช้ตัวเลขนี้) · ${esc(nx.text)}</div>`;
+  } catch(e){ return ''; } };
   const all = exs.flatMap(x => x.sets), cnt = k => all.filter(s => s.tag === k).length;
   const mins = c.stats?.minutes ?? (daily && c.date ? logs.get(c.date)?.workout?.durationMin : null);
   const cell = (v, l, cls='') => `<div class="cst"><b class="${cls}">${v}</b><span>${l}</span></div>`;
   const stats = daily && all.length ? `<div class="cst-row">${cell(c.stats?.sets ?? all.length, 'เซ็ต')}${cell(mins != null ? fmt(mins,0) : '–', 'นาที')}${cell(c.stats?.hit ?? cnt('hit'), 'ครบเป้า', 'g')}${cell(c.stats?.short ?? cnt('short'), 'ยังไม่ครบ', 'y')}</div>` : '';
-  const item = x => `<div class="cg-item"><div class="cg-name">${esc(x.name)}</div>${x.range || x.muscle ? `<div class="cg-meta">${[x.range ? 'เป้า ' + esc(x.range) + (/^\d/.test(x.range) ? ' ครั้ง' : '') : '', esc(x.muscle)].filter(Boolean).join(' · ')}</div>` : ''}${x.next ? `<div class="cg-next">ครั้งหน้า ${esc(x.next)}</div>` : ''}${x.sets.length ? `<div class="cg-pills">${x.sets.map(s => `<span class="cg-pill ${esc(s.tag||'')}"${s.label ? ` title="${esc(s.label)}"` : ''}>${esc(String(s.w ?? '–'))} × ${esc(String(s.reps ?? '–'))}</span>`).join('')}</div>` : ''}${(x.comment || x.note) ? `<p class="cg-note">${esc(x.comment || x.note)}</p>` : ''}</div>`;
+  const item = x => `<div class="cg-item"><div class="cg-name">${esc(x.name)}</div>${x.range || x.muscle ? `<div class="cg-meta">${[x.range ? 'เป้า ' + esc(x.range) + (/^\d/.test(x.range) ? ' ครั้ง' : '') : '', esc(x.muscle)].filter(Boolean).join(' · ')}</div>` : ''}${x.next ? `<div class="cg-next">ครั้งหน้า ${esc(x.next)}</div>` : ''}${siteNext(x)}${x.sets.length ? `<div class="cg-pills">${x.sets.map(s => `<span class="cg-pill ${esc(s.tag||'')}"${s.label ? ` title="${esc(s.label)}"` : ''}>${esc(String(s.w ?? '–'))} × ${esc(String(s.reps ?? '–'))}</span>`).join('')}</div>` : ''}${(x.comment || x.note) ? `<p class="cg-note">${esc(x.comment || x.note)}</p>` : ''}</div>`;
   const gList = VGROUP.map(([k, l]) => [k || 'other', l, exs.filter(x => k ? x.verdict === k : !VGROUP.some(g => g[0] && g[0] === x.verdict))]).filter(g => g[2].length);
   const gSel = gList.some(g => g[0] === coachExGroup) ? coachExGroup : null;
   const gCls = k => ({up:'up', hold:'hold', down:'down', form:'form', swap:'form'})[k] || 'hold';
@@ -1338,17 +1366,19 @@ const allExNames = () => ['CH','LAT','LEG','SH','THK'].flatMap(k => accOf(k).map
 const setsOf = a => (a.log || (a.w!=null ? [{w:a.w, reps:a.reps}] : [])).filter(s => s.w!=null || s.reps!=null);
 const setsStr = arr => arr.map(s => `${s.w!=null?fmt(s.w):'?'}×${s.reps ?? '?'}`).join(', ');
 function exStatus(name, sess){
-  const ex = exMeta(name), hi = repRange(ex?.r).hi, cur = sess[0], prev = sess[1];
+  const cur = sess[0], prev = sess[1];
   if (!cur || !cur.sets.length) return {k:'hold', t:'ยังไม่มีข้อมูล'};
-  const maxW = Math.max(...cur.sets.map(s=>s.w ?? 0));
-  const ready = cur.sets.length >= (cur.planned || 1) && cur.sets.every(s => s.reps!=null && s.reps >= hi);
+  const nx = nextFor(name);
+  if (nx?.up) return {k:'ready', t:`พร้อมเพิ่ม → ${fmt(nx.w)} กก.`};
+  if (nx?.down) return {k:'drop', t:`ลดน้ำหนัก → ${fmt(nx.w)} กก.`};
   if (prev && prev.sets.length){
-    const pW = Math.max(...prev.sets.map(s=>s.w ?? 0));
+    const maxW = Math.max(...cur.sets.map(s=>s.w ?? 0)), pW = Math.max(...prev.sets.map(s=>s.w ?? 0));
     const vol = x => x.sets.reduce((a,s)=>a+(s.w||0)*(s.reps||0),0);
-    if (maxW < pW || (maxW===pW && vol(cur) < vol(prev)*0.85)) return {k:'drop', t:'ลดลงจากครั้งก่อน'};
+    if (maxW < pW || (maxW===pW && vol(cur) < vol(prev)*0.85)) return {k:'drop', t:`ลดลงจากครั้งก่อน · ครั้งหน้า ${nx?.w!=null ? fmt(nx.w)+' กก.' : 'น้ำหนักเดิม'}`};
   }
-  return ready ? {k:'ready', t:`พร้อมเพิ่ม → ${fmt(maxW+incOf(ex||{}))} กก.`} : {k:'hold', t:`น้ำหนักเดิม เป้า ${hi} ครั้งทุกเซ็ต`};
+  return {k:'hold', t:`ยังไม่เพิ่ม · ครั้งหน้า ${nx?.w!=null ? fmt(nx.w)+' กก.' : 'น้ำหนักเดิม'}`};
 }
+const PROG_RULE_TEXT = () => `เซ็ตทำงาน = เซ็ตที่ใช้น้ำหนักสูงสุดของวันนั้น (เซ็ตเบากว่าเป็นวอร์ม ไม่นับ) · เพิ่มเมื่อน้ำหนักสูงสุดมีอย่างน้อย ${TOP_REQ} เซ็ตและทุกเซ็ตนั้นได้ถึงจำนวนครั้งสูงสุดของช่วง (ท่าที่ขั้นน้ำหนักห่างเกิน 10% ต้องเกินช่วงอีก 2 ครั้ง)${progMode()==='confirm' ? ' 2 ครั้งติดกัน' : ''} · น้ำหนักสูงสุดได้เซ็ตเดียว = ยังไม่เพิ่ม ครั้งหน้าใช้น้ำหนักนั้นให้ได้ ${TOP_REQ} เซ็ต · เซ็ตทำงานเซ็ตแรกต่ำกว่าช่วง 2 ครั้งติด = ลด ~4% ต่อครั้งที่ขาด · สัปดาห์ Deload ไม่นับ · เพิ่มครั้งละ 2.5% (ท่าช่วงบน) / 5% (ท่าช่วงล่าง) ปัดตามขั้นเครื่อง`;
 function buildSummary(){
   const all = sortedLogs(), today = isoLocal(new Date()), tn = dayNum(today);
   const ws = weightSeries(), a1 = avgBetween(ws, tn-7, tn), a0 = avgBetween(ws, tn-14, tn-7);
@@ -1374,10 +1404,11 @@ function buildSummary(){
     generatedAt: new Date().toISOString(),
     profile: settings?.profile || null,
     swaps,
-    program: {cycle: settings?.cycle, cycleStart: settings?.cycleStart, week: wi.idx+1, tm: settings?.tm, rampExtra: settings?.rampExtra, targets: settings?.targets},
+    progressionRule: PROG_RULE_TEXT(),
+    program: {use531: use531() && hasMainLifts(), progMode: progMode(), cycle: settings?.cycle, cycleStart: settings?.cycleStart, week: wi.idx+1, tm: settings?.tm, rampExtra: settings?.rampExtra, targets: settings?.targets},
     body: {weightAvg7: a1, weightAvgPrev7: a0, change7: (a1!=null&&a0!=null)? +(a1-a0).toFixed(2) : null, kcalAvg7: avg(last7,'kcal'), proteinAvg7: avg(last7,'protein'), sleepAvg7: avg(last7,'sleep'), stepsAvg7: avg(last7,'steps'), energyAvg7: avg(last7,'energy')},
     mainLifts: Object.fromEntries(Object.entries(main).map(([k,v]) => [k, v.slice(0,12)])),
-    exercises: Object.fromEntries(Object.entries(hist).map(([k,v]) => [k, {target:exMeta(k)?`${exMeta(k).r} (${exMeta(k).t})`:'', status: exStatus(k, v).t, history:v.slice(0,12)}])),
+    exercises: Object.fromEntries(Object.entries(hist).map(([k,v]) => [k, {target:exMeta(k)?`${exMeta(k).r} (${exMeta(k).t})`:'', status: exStatus(k, v).t, next: nextFor(k), history:v.slice(0,12)}])),
     sessions: all.filter(l => dayNum(l.date) > tn-28).reverse().map(l => ({date:l.date, dayType:l.dayType, week:l.workout?.week, kcal:l.kcal, protein:l.protein, carbs:l.carbs, fat:l.fat, workout:l.workout || null})),
   };
   // plain text
@@ -1387,6 +1418,7 @@ function buildSummary(){
   if ((window.__ACCOUNT||{}).username === 'pond21' && !(window.__PROGRAM && window.__PROGRAM.days)) L.push(`เน้น: หลัง (ปีก+หนา) อก ไหล่ข้าง · รอง: หน้าท้อง น่อง · ไม่เน้นก้น`);
   if (Object.keys(swaps).length) L.push(`ท่าที่เปลี่ยน: ${Object.entries(swaps).map(([o,n])=>`${o} → ${n}`).join(' · ')}`);
   if (data.body.kcalAvg7!=null) L.push(`อาหาร 7 วันล่าสุด (จากแท็บอาหาร): kcal ${fmt(data.body.kcalAvg7,0)} · โปรตีน ${fmt(data.body.proteinAvg7,0)} ก.`);
+  L.push(`กฎเพิ่มน้ำหนักท่าเสริม (เว็บเป็นคนตัดสิน — โค้ชใช้ตัวเลข "ครั้งหน้า" จากเว็บ ห้ามคิดเอง): ${PROG_RULE_TEXT()}`);
   L.push('');
   L.push('== รายวัน (28 วันล่าสุด) ==');
   for (const l of all.filter(l => dayNum(l.date) > tn-28 && trained(l.date)).reverse()){
@@ -1405,7 +1437,7 @@ function buildSummary(){
   L.push('');
   L.push('== ความก้าวหน้าแต่ละท่า (ล่าสุด → เก่า) ==');
   for (const [k,v] of Object.entries(main)) L.push(`• ${LIFTS[k]?.th||k}: ${v.slice(0,4).map(x=>`${thDate(x.date)} ${fmt(x.topW)}×${x.amrap ?? '?'}${x.e1rm?` (1RM≈${fmt(x.e1rm)})`:''}`).join(' | ')}`);
-  for (const [k,v] of Object.entries(hist)) L.push(`• ${k} [${exMeta(k)?.r||''}]: ${v.slice(0,3).map(x=>`${thDate(x.date)} ${setsStr(x.sets)}`).join(' | ')} → ${exStatus(k,v).t}`);
+  for (const [k,v] of Object.entries(hist)) L.push(`• ${k} [${exMeta(k)?.r||''}]: ${v.slice(0,3).map(x=>`${thDate(x.date)} ${setsStr(x.sets)}`).join(' | ')} → ${exStatus(k,v).t}${nextFor(k)?.text ? ` (${nextFor(k).text})` : ''}`);
   return {data, text: L.join('\n'), hist, main};
 }
 function coachPrompt(){
@@ -1538,7 +1570,7 @@ function settingsFromForm(){
   const n = JSON.parse(JSON.stringify(settings || {}));
   n.oneRM = {...(n.oneRM||{})}; n.tm = {...(n.tm||{})};
   LIFT_ORDER.forEach(l => { n.oneRM[l] = num($(`[data-rm="${l}"]`).value); n.tm[l] = num($(`[data-tm="${l}"]`).value); });
-  n.cycleStart = $('#sCycleStart').value || n.cycleStart; n.cycle = num($('#sCycle').value) || 1;
+  n.cycleStart = $('#sCycleStart').value ? mondayOf($('#sCycleStart').value) : n.cycleStart; n.cycle = num($('#sCycle').value) || 1;
   const g = id => num($(id).value);
   const tg = pf => { const p = g(`#t${pf}p`), c = g(`#t${pf}c`), f = g(`#t${pf}f`); return {kcal: macroKcal(p,c,f), p, c, f}; };
   n.targets = {train: tg('T'), rest: tg('R')};
@@ -1604,7 +1636,8 @@ document.addEventListener('change', async e => {
 // ---------- new cycle page ----------
 let cycArm = false;
 function liftProposal(l, cyc, tm){
-    const byWk = {}; sortedLogs().forEach(x => { const w = x.workout; if (settings?.cycleStart && x.date < settings.cycleStart) return; if (w?.lift===l && (w.cycle||1)===cyc && w.week>=1 && w.week<=3 && w.amrapReps!=null) byWk[w.week] = w.amrapReps; });
+    const cut = settings?.cycleResetAt ? isoLocal(new Date(settings.cycleResetAt)) : null;     // แอดมินรีเซ็ตรอบ → ไม่นับผลก่อนวันรีเซ็ต
+    const byWk = {}; sortedLogs().forEach(x => { const w = x.workout; if (cut && x.date <= cut) return; if (w?.lift===l && (w.cycle||1)===cyc && w.week>=1 && w.week<=3 && w.amrapReps!=null) byWk[w.week] = w.amrapReps; });
     const fail = [1,2,3].find(k => byWk[k]!=null && byWk[k] < AMRAP_MIN[k]);
     const sug = tm==null ? null : fail ? floor25(tm*.9) : tm + LIFTS[l].inc;
     return {sug, fail, byWk};
