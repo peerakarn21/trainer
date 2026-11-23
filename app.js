@@ -1511,7 +1511,7 @@ function renderSettings(){
     const l = i.dataset.rm, v = num(i.value); if (v) $(`[data-tm="${l}"]`).value = floor25(v*(settings.tmPct||.9));
   }));
   const on = use531(), hm = hasMainLifts();
-  $('#rmInputs').hidden = !(on && hm); const rh = $('#rmHead'); if (rh) rh.textContent = on && hm ? '1RM และ Training Max' : 'รอบการฝึก';
+  $('#rmInputs').hidden = !(on && hm); const rh = $('#rmHead'); if (rh) rh.hidden = !(on && hm);
   const ub = $('#use531Box');
   if (ub){ ub.hidden = !hm; $('#use531Head').hidden = !hm;
     const cur = settings.use531 === undefined ? '' : settings.use531 ? '1' : '0';
@@ -1527,11 +1527,12 @@ function renderSettings(){
     pmBox.innerHTML = Object.entries(PROG_MODES).map(([k,v]) => `<label class="pmopt"><input type="radio" name="progMode" value="${k}"${k===cur?' checked':''}><span><b>${esc(v.name)}</b><span class="tiny" style="display:block">${esc(v.desc)}</span></span></label>`).join(''); }
 }
 async function saveSettings(next, msg){
-  if (!db) { $('#sMsg').innerHTML='<span class="err">ยังไม่ได้เข้าสู่ระบบ</span>'; return; }
-  $('#sSave').disabled = true;
-  try { await db.doc('settings/main').set(next); $('#sMsg').innerHTML = `<span class="saved">${msg}</span>`; }
-  catch(e){ $('#sMsg').innerHTML = `<span class="err">ไม่สำเร็จ (${esc(e?.code||'error')})</span>`; }
-  finally { $('#sSave').disabled = false; }
+  const btn = saveSettings.btn, out = btn?.closest('.row')?.querySelector('.sMsg') || {set innerHTML(v){}};
+  if (!db) { out.innerHTML='<span class="err">ยังไม่ได้เข้าสู่ระบบ</span>'; return; }
+  if (btn) btn.disabled = true;
+  try { await db.doc('settings/main').set(next); out.innerHTML = `<span class="saved">${msg}</span>`; }
+  catch(e){ out.innerHTML = `<span class="err">ไม่สำเร็จ (${esc(e?.code||'error')})</span>`; }
+  finally { if (btn) btn.disabled = false; }
 }
 function settingsFromForm(){
   const n = JSON.parse(JSON.stringify(settings || {}));
@@ -1546,7 +1547,47 @@ function settingsFromForm(){
   n.updatedAt = new Date().toISOString();
   return n;
 }
-$('#sSave').addEventListener('click', () => saveSettings(settingsFromForm(), 'บันทึกการตั้งค่าแล้ว ✓'));
+document.querySelectorAll('.sSaveBtn').forEach(b => b.addEventListener('click', () => { saveSettings.btn = b; saveSettings(settingsFromForm(), 'บันทึกแล้ว ✓'); }));
+
+// ---------- หน้าตั้งค่า: เมนูหลักเป็นบล็อก แตะเข้าไปค่อยเห็นรายละเอียด ----------
+const SET_EXTRA = {};          // หมวดที่ boot.js เพิ่ม (บัญชี ธีม แอดมิน): {id, ic, title, sub, el, order, onOpen, onBack}
+let setCur = null;
+const SET_ORDER = ['account','theme','program','prog','food','swaps','push','adm-members','adm-create'];
+function setSecs(){
+  const base = [...document.querySelectorAll('#v-settings > .card[data-sec]')].map(el => ({id: el.dataset.sec, ic: el.dataset.ic, title: el.dataset.title, el}));
+  const all = [...base.filter(s => !SET_EXTRA[s.id]), ...Object.values(SET_EXTRA)];
+  return all.sort((a,b) => SET_ORDER.indexOf(a.id) - SET_ORDER.indexOf(b.id));
+}
+function setSub(id){
+  try {
+    if (id === 'program'){ if (!settings) return ''; const hm = hasMainLifts(); return `${hm ? (use531() ? 'เล่น 5/3/1' : 'ท่าใหญ่แบบธรรมดา') + ' · ' : ''}${settings.cycleStart ? `รอบที่ ${settings.cycle||1} · เริ่ม ${thDate(settings.cycleStart)}` : 'ยังไม่เริ่มโปรแกรม'}`; }
+    if (id === 'prog') return PROG_MODES[progMode()].short;
+    if (id === 'food'){ const t = settings?.targets; return t?.train?.kcal ? `วันฝึก ${t.train.kcal} kcal · วันพัก ${t.rest?.kcal ?? '-'} kcal` : 'ยังไม่ได้ตั้ง'; }
+    if (id === 'swaps'){ const n = Object.keys(swaps||{}).length; return n ? `${n} ท่า` : 'ยังไม่มี'; }
+    if (id === 'push') return 'แจ้งเมื่อพักครบเวลา';
+    const x = SET_EXTRA[id]; return x?.sub ? x.sub() : '';
+  } catch(e){ return ''; }
+}
+function paintSetMenu(){
+  const m = $('#setMenu'); if (!m || setCur) return;
+  m.innerHTML = setSecs().map(s => `<button class="adm-bar" data-open="${esc(s.id)}"><span class="ab-ic">${s.ic}</span><span class="ab-t"><b>${esc(s.title)}</b><span>${esc(setSub(s.id))}</span></span><span class="ab-chev">เปิด ›</span></button>`).join('');
+  m.querySelectorAll('[data-open]').forEach(b => b.onclick = () => openSet(b.dataset.open));
+}
+function setTitle(t){ const e = $('#setTitle'); if (e) e.textContent = t; }
+function openSet(id){
+  const s = setSecs().find(x => x.id === id); if (!s) return;
+  setCur = s; $('#setMenu').hidden = true; $('#setHead').hidden = false; setTitle(s.title);
+  setSecs().forEach(x => { if (x.el) x.el.hidden = x.el !== s.el; });
+  s.onOpen?.(); window.scrollTo(0, 0);
+}
+function closeSet(){
+  setCur = null; setSecs().forEach(x => { if (x.el) x.el.hidden = true; });
+  $('#setHead').hidden = true; $('#setMenu').hidden = false; paintSetMenu(); window.scrollTo(0, 0);
+}
+$('#setBack')?.addEventListener('click', () => { if (setCur?.onBack?.()) return; closeSet(); });
+window.addEventListener('hashchange', () => { if (location.hash === '#settings' && setCur) closeSet(); });
+window.__setSec = s => { SET_EXTRA[s.id] = s; if (s.el) s.el.hidden = !(setCur && setCur.id === s.id); paintSetMenu(); };
+window.__setTitle = setTitle; window.__closeSet = closeSet;
 document.addEventListener('change', async e => {
   const inp = e.target.closest?.('input.incin'); if (!inp) return;
   const name = inp.dataset.inc, v = num(inp.value);
@@ -1964,7 +2005,7 @@ function apply531(){
     Object.assign(DAYS[k], d);
   }
 }
-function renderAll(){ apply531(); renderOverPanel(); renderPill(); renderProgram(); renderTargets(); renderSettings(); renderSwapList(); renderFood(); if (!formDirty) fillForm(); else { renderWorkout(); renderWeekNav(); } if (location.hash==='#progress') renderProgress(); if (location.hash==='#cycle') renderCycle(); }
+function renderAll(){ apply531(); try { paintSetMenu(); } catch(e){} renderOverPanel(); renderPill(); renderProgram(); renderTargets(); renderSettings(); renderSwapList(); renderFood(); if (!formDirty) fillForm(); else { renderWorkout(); renderWeekNav(); } if (location.hash==='#progress') renderProgress(); if (location.hash==='#cycle') renderCycle(); }
 
 // ---------- data ----------
 route(); renderAll(); renderCoach(); renderSummary();

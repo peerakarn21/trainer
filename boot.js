@@ -197,15 +197,15 @@ async function startInner(user){
 // ---------- บัญชี / แอดมิน (ในหน้าตั้งค่า) ----------
 function accountUI(user, isAdmin){
   const view = $('#v-settings'); if (!view) return;
-  const acc = window.__ACCOUNT;
-  const card = document.createElement('div'); card.className = 'card';
-  card.innerHTML = `<h2>บัญชี</h2><p style="margin:0 0 8px">ชื่อผู้ใช้: <b>${esc(acc.username)}</b>${isAdmin?' · แอดมิน':''}</p>
-    <label>เปลี่ยนรหัสผ่าน (รหัสใหม่ อย่างน้อย 6 ตัว)</label><input id="aNewP" type="password" autocomplete="new-password">
-    <div class="row" style="margin-top:8px;align-items:center"><button id="aChP" style="flex:0 0 auto">เปลี่ยนรหัสผ่าน</button><button id="aOut" style="flex:0 0 auto">ออกจากระบบ</button><span id="aMsg" class="tiny" style="flex:1"></span></div>`;
-  view.prepend(card);
-  const th = document.createElement('div'); th.style.marginTop = '10px';
-  th.innerHTML = `<label>ธีมสี</label><select id="aTheme">${Object.entries(THEMES).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>`;
-  card.querySelector('.row').before(th);
+  const acc = window.__ACCOUNT, reg = s => window.__setSec && window.__setSec(s);
+  const mk = html => { const c = document.createElement('div'); c.className = 'card'; c.hidden = true; c.innerHTML = html; view.appendChild(c); return c; };
+  const card = mk(`<div class="adm-kv" style="margin-top:-4px"><span>ชื่อผู้ใช้</span><b>${esc(acc.username)}${isAdmin?' · แอดมิน':''}</b></div>
+    <label style="margin-top:10px">เปลี่ยนรหัสผ่าน (รหัสใหม่ อย่างน้อย 6 ตัว)</label><input id="aNewP" type="password" autocomplete="new-password">
+    <button id="aChP" style="width:100%;margin-top:8px">เปลี่ยนรหัสผ่าน</button><div id="aMsg" class="tiny" style="margin-top:6px"></div>
+    <button id="aOut" style="width:100%;margin-top:14px;color:var(--bad,#e5484d)">ออกจากระบบ</button>`);
+  reg({id:'account', ic:'👤', title:'บัญชี', sub: () => `${acc.username}${isAdmin?' (แอดมิน)':''} · เปลี่ยนรหัสผ่าน · ออกจากระบบ`, el: card});
+  const thc = mk(`<label>ธีมสี</label><select id="aTheme">${Object.entries(THEMES).map(([k,v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select><p class="tiny" style="margin:6px 0 0">เลือกแล้วแอปจะโหลดใหม่เอง</p>`);
+  reg({id:'theme', ic:'🎨', title:'ธีมสี', sub: () => THEMES[document.documentElement.dataset.theme || ''] || '', el: thc});
   $('#aTheme').value = document.documentElement.dataset.theme || '';
   $('#aTheme').onchange = async () => {
     const t = $('#aTheme').value; applyTheme(t);
@@ -219,31 +219,30 @@ function accountUI(user, isAdmin){
     catch(e){ $('#aMsg').textContent = e?.code==='auth/requires-recent-login' ? 'ออกจากระบบแล้วเข้าใหม่ก่อน แล้วค่อยเปลี่ยน' : errTxt(e); }
   };
   if (!isAdmin) return;
-  adminUI(acc, card);
+  adminUI(acc, mk, reg);
 }
 
-// ---------- หน้าแอดมิน: เมนูหลักเป็นแถบยาว แตะเข้าไปค่อยเห็นรายละเอียด ----------
-function adminUI(acc, card){
-  const entry = document.createElement('button'); entry.className = 'adm-bar adm-entry';
-  entry.innerHTML = '<span class="ab-ic">🛠️</span><span class="ab-t"><b>หน้าแอดมิน</b><span>บัญชีผู้ใช้ · สร้างบัญชีใหม่</span></span><span class="ab-chev">›</span>';
-  card.after(entry);
-  const ov = document.createElement('div'); ov.id = 'admOv'; ov.hidden = true;
-  ov.innerHTML = '<div class="adm-head"><button class="adm-back" id="admBack">‹ กลับ</button><b id="admTitle"></b><span style="width:64px"></span></div><div class="adm-body" id="admBody"></div>';
-  document.body.appendChild(ov);
+// ---------- แอดมิน: 2 หมวดในหน้าตั้งค่า (บัญชีผู้ใช้ · สร้างบัญชีใหม่) แตะเข้าไปค่อยเห็นรายละเอียด ----------
+function adminUI(acc, mk, reg){
+  const panel = mk('<div id="admBody"></div>');
+  panel.className = 'adm-panel';
+  const stack = [];
+  const paint = async () => {
+    const scr = stack[stack.length-1]; if (!scr) return; window.__setTitle && window.__setTitle(scr.title);
+    const body = $('#admBody'); body.innerHTML = '<p class="tiny" style="text-align:center;padding:30px 0">กำลังโหลด…</p>'; window.scrollTo(0, 0);
+    try { await scr.render(body); } catch(e){ body.innerHTML = `<p class="err">โหลดไม่ได้: ${esc(errTxt(e))}</p>`; }
+  };
+  const go = scr => { stack.push(scr); paint(); };
+  const onBack = () => { if (stack.length > 1){ stack.pop(); paint(); return true; } return false; };
+  let nMembers = '';
+  const refreshCount = () => fs.collection('members').get().then(q => { nMembers = q.docs.length + ' บัญชี'; window.__setSec && window.__setSec(secM); }).catch(() => {});
+  const secM = {id:'adm-members', ic:'👥', title:'บัญชีผู้ใช้ (แอดมิน)', sub: () => `${nMembers ? nMembers + ' · ' : ''}โปรแกรม · 5/3/1 · รีเซ็ต`, el: panel, onBack, onOpen: () => { stack.length = 0; go(membersScr); }};
+  const secC = {id:'adm-create', ic:'➕', title:'สร้างบัญชีใหม่ (แอดมิน)', sub: () => 'ชื่อผู้ใช้ · รหัสผ่าน · โปรแกรม · 5/3/1', el: panel, onBack, onOpen: () => { stack.length = 0; go(createScr); }};
+  reg(secM); reg(secC); refreshCount();
   const FV = firebase.firestore.FieldValue, now = () => new Date().toISOString();
   const tpls = {}; const tplReady = fs.collection(`users/${acc.uid}/templates`).get().then(q => q.docs.forEach(d => tpls[d.id] = d.data())).catch(() => {});
   const myProg = () => window.__PROGRAM?.days || window.__DEFAULT_DAYS;
-  const stack = [];
   const bar = (ic, title, sub, attr) => `<button class="adm-bar" ${attr}><span class="ab-ic">${ic}</span><span class="ab-t"><b>${title}</b>${sub ? `<span>${sub}</span>` : ''}</span><span class="ab-chev">›</span></button>`;
-  const go = scr => { stack.push(scr); paint(); };
-  const back = () => { stack.pop(); if (!stack.length){ ov.hidden = true; document.documentElement.classList.remove('adm-open'); return; } paint(); };
-  async function paint(){
-    const scr = stack[stack.length-1]; $('#admTitle').textContent = scr.title; $('#admBack').textContent = stack.length > 1 ? '‹ กลับ' : '‹ ปิด';
-    const body = $('#admBody'); body.innerHTML = '<p class="tiny" style="text-align:center;padding:30px 0">กำลังโหลด…</p>'; body.scrollTop = 0;
-    try { await scr.render(body); } catch(e){ body.innerHTML = `<p class="err">โหลดไม่ได้: ${esc(errTxt(e))}</p>`; }
-  }
-  $('#admBack').onclick = back;
-  entry.onclick = () => { stack.length = 0; ov.hidden = false; document.documentElement.classList.add('adm-open'); go(rootScr); };
   // แตะครั้งแรก = เตรียม · แตะซ้ำภายใน 4 วิ = ทำจริง
   const twoTap = (b, run, out) => { const label = b.innerHTML; let armed = false, tm = null; b.onclick = async () => {
     if (!armed){ armed = true; b.innerHTML = '<b>แตะอีกครั้งเพื่อยืนยัน</b>'; tm = setTimeout(() => { armed = false; b.innerHTML = label; }, 4000); return; }
@@ -261,13 +260,8 @@ function adminUI(acc, card){
       return out;
     }));
   }
-  const rootScr = {title:'แอดมิน', render: async body => {
-    let n = ''; try { n = (await fs.collection('members').get()).docs.length + ' บัญชี'; } catch(e){}
-    body.innerHTML = bar('👥', 'บัญชีผู้ใช้', n, 'data-go="members"') + bar('➕', 'สร้างบัญชีใหม่', 'ชื่อผู้ใช้ · รหัสผ่าน · โปรแกรม · 5/3/1', 'data-go="create"');
-    body.querySelector('[data-go=members]').onclick = () => go(membersScr);
-    body.querySelector('[data-go=create]').onclick = () => go(createScr);
-  }};
   const membersScr = {title:'บัญชีผู้ใช้', render: async body => {
+    refreshCount();
     const ms = (await loadMembers()).sort((a,b) => (b.mine - a.mine) || String(a.username).localeCompare(b.username));
     body.innerHTML = ms.map(m => bar(m.mine ? '⭐' : '👤', esc(m.username) + (m.mine ? ' (แอดมิน)' : ''),
       `${esc(m.prog)} · ${u531Txt(m.set.use531)} · ${m.set.cycleStart ? `รอบ ${m.set.cycle||1} เริ่ม ${esc(m.set.cycleStart)}` : 'ยังไม่เริ่มโปรแกรม'}`, `data-mid="${esc(m.id)}"`)).join('') || '<p class="tiny">ยังไม่มีบัญชี</p>';

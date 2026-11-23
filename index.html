@@ -364,8 +364,9 @@ input[type=date]::-webkit-date-and-time-value{text-align:left}
 .adm-bar .ab-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .adm-bar .ab-t b{font-size:16px}
 .adm-bar .ab-t span{font-size:12.5px;color:var(--text-muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.adm-bar .ab-chev{font-size:22px;color:var(--text-muted);flex:0 0 auto}
-.adm-entry{margin-bottom:14px}
+.adm-bar .ab-chev{font-size:14px;font-weight:700;color:var(--accent,#8b7cf6);flex:0 0 auto;white-space:nowrap}
+.set-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:-4px 0 12px}
+.set-head b{font-size:18px;flex:1;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #admOv{position:fixed;inset:0;z-index:70;background:var(--bg,#100c15);display:flex;flex-direction:column}
 #admOv[hidden]{display:none}
 html.adm-open,html.adm-open body{overflow:hidden}
@@ -380,6 +381,7 @@ html.adm-open,html.adm-open body{overflow:hidden}
 .segrow .seg{flex:1;padding:10px 4px;font-size:13.5px}
 .segrow .seg.on{background:var(--accent,#8b7cf6);color:var(--accent-ink,#fff);border-color:transparent}
 .adm-act{display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;text-align:left;padding:12px 14px;margin-top:8px}
+.adm-panel[hidden]{display:none}
 .adm-act.danger b{color:var(--bad,#e5484d)}
 .fsug{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
 .fsug h3{margin:0 0 4px;font-size:15px}
@@ -1084,39 +1086,50 @@ html[data-theme=sky] #splash{--sp-sl1:#86b5e4;--sp-sl2:#5999da;--sp-sl3:#3b88d4;
 
   <!-- SETTINGS -->
   <section class="view" id="v-settings">
-    <div class="card pushcard">
-      <h2>แจ้งเตือนหมดเวลาพัก</h2>
-      <p class="tiny" style="margin-top:-4px">ครบเวลาพักแล้วจะมีแจ้งเตือน "ถึงเวลาเล่นแล้ว" แม้ล็อกจอหรืออยู่ในแอปอื่น ระหว่างพักไม่มีเสียงอะไร ไม่แย่งเสียง YouTube · iPhone ต้องเปิดเว็บจากไอคอนบนหน้าจอโฮม</p>
-      <div class="row"><button id="pushBtn" class="primary" style="flex:0 0 auto">เปิดการแจ้งเตือน</button><button id="pushTest" style="flex:0 0 auto">ทดสอบ (แจ้งใน 10 วินาที)</button></div>
-      <div class="tiny" id="pushMsg" style="margin-top:6px"></div>
-    </div>
-    <div class="card">
-      <h2 id="rmHead">1RM และ Training Max</h2>
+    <div id="setMenu"></div>
+    <div id="setHead" class="set-head" hidden><button class="adm-back" id="setBack">‹ ตั้งค่า</button><b id="setTitle"></b><span style="width:64px"></span></div>
+    <div class="card" data-sec="program" data-ic="🏋️" data-title="โปรแกรมและรอบ" hidden>
+      <h3 id="use531Head" style="margin-top:0">ท่าใหญ่ (เบนช์ / สควอท / เดดลิฟต์)</h3>
+      <div id="use531Box" style="margin-bottom:10px"></div>
+      <h3 id="rmHead">1RM และ Training Max</h3>
       <div class="grid3" id="rmInputs"></div>
-      <div class="row" style="margin-top:10px">
+      <h3>รอบการฝึก</h3>
+      <div class="row">
         <div><label>วันเริ่มรอบ (จันทร์)</label><input type="date" id="sCycleStart"></div>
         <div><label>รอบที่</label><input type="number" id="sCycle" min="1"></div>
       </div>
-      <h3>เป้าหมายอาหาร</h3>
+      <div class="row" style="margin-top:12px;align-items:center">
+        <button class="primary sSaveBtn" style="flex:0 0 auto">บันทึก</button>
+        <span class="sMsg" style="flex:1"></span>
+      </div>
+    </div>
+    <div class="card" data-sec="prog" data-ic="📈" data-title="การเพิ่มน้ำหนัก" hidden>
+      <p class="tiny" style="margin:-4px 0 6px">ทุกแบบใช้หลัก Double Progression: น้ำหนักเดิมจนทำได้ถึงจำนวนครั้งสูงสุดของช่วง แล้วเพิ่ม 2.5% (ท่าช่วงบน) / 5% (ท่าช่วงล่าง) ปัดตามขั้นของเครื่อง · ถ้าเซ็ตแรกต่ำกว่าช่วง 2 ครั้งติดจะลด ~4% ต่อครั้งที่ขาด · ท่าหลัก 5/3/1 ใช้สูตรของ Wendler แยกต่างหาก</p>
+      <div id="progModeBox"></div>
+      <div class="row" style="margin-top:12px;align-items:center">
+        <button class="primary sSaveBtn" style="flex:0 0 auto">บันทึก</button>
+        <span class="sMsg" style="flex:1"></span>
+      </div>
+    </div>
+    <div class="card" data-sec="food" data-ic="🍽️" data-title="เป้าหมายอาหาร" hidden>
       <p class="tiny" style="margin:-4px 0 6px">กรอกกรัมของโปรตีน คาร์บ ไขมัน แล้ว kcal คำนวณให้เอง (โปรตีน×4 + คาร์บ×4 + ไขมัน×9)</p>
       <div class="tablewrap"><table>
         <tr><th></th><th class="num">kcal</th><th class="num">P</th><th class="num">C</th><th class="num">F</th></tr>
         <tr><td>วันฝึก</td><td><input id="tTk" type="number"></td><td><input id="tTp" type="number"></td><td><input id="tTc" type="number"></td><td><input id="tTf" type="number"></td></tr>
         <tr><td>วันพัก</td><td><input id="tRk" type="number"></td><td><input id="tRp" type="number"></td><td><input id="tRc" type="number"></td><td><input id="tRf" type="number"></td></tr>
       </table></div>
-      <h3 id="use531Head">ท่าใหญ่ (เบนช์ / สควอท / เดดลิฟต์)</h3>
-      <div id="use531Box" style="margin-bottom:10px"></div>
-      <h3>การเพิ่มน้ำหนัก (ท่าเสริม)</h3>
-      <p class="tiny" style="margin:-4px 0 6px">ทุกแบบใช้หลัก Double Progression: น้ำหนักเดิมจนทำได้ถึงจำนวนครั้งสูงสุดของช่วง แล้วเพิ่ม 2.5% (ท่าช่วงบน) / 5% (ท่าช่วงล่าง) ปัดตามขั้นของเครื่อง · ถ้าเซ็ตแรกต่ำกว่าช่วง 2 ครั้งติดจะลด ~4% ต่อครั้งที่ขาด · ท่าหลัก 5/3/1 ใช้สูตรของ Wendler แยกต่างหาก</p>
-      <div id="progModeBox"></div>
       <div class="row" style="margin-top:12px;align-items:center">
-        <button class="primary" id="sSave" style="flex:0 0 auto">บันทึก</button>
-        <span id="sMsg" style="flex:1"></span>
+        <button class="primary sSaveBtn" style="flex:0 0 auto">บันทึก</button>
+        <span class="sMsg" style="flex:1"></span>
       </div>
     </div>
-    <div class="card">
-      <h2>ท่าที่เปลี่ยนไว้</h2>
+    <div class="card" data-sec="swaps" data-ic="⇄" data-title="ท่าที่เปลี่ยนไว้" hidden>
       <div id="swapList"></div>
+    </div>
+    <div class="card pushcard" data-sec="push" data-ic="🔔" data-title="แจ้งเตือนหมดเวลาพัก" hidden>
+      <p class="tiny" style="margin-top:-4px">ครบเวลาพักแล้วจะมีแจ้งเตือน "ถึงเวลาเล่นแล้ว" แม้ล็อกจอหรืออยู่ในแอปอื่น ระหว่างพักไม่มีเสียงอะไร ไม่แย่งเสียง YouTube · iPhone ต้องเปิดเว็บจากไอคอนบนหน้าจอโฮม</p>
+      <div class="row"><button id="pushBtn" class="primary" style="flex:0 0 auto">เปิดการแจ้งเตือน</button><button id="pushTest" style="flex:0 0 auto">ทดสอบ (แจ้งใน 10 วินาที)</button></div>
+      <div class="tiny" id="pushMsg" style="margin-top:6px"></div>
     </div>
   </section>
 </main>
@@ -1217,6 +1230,6 @@ html[data-theme=sky] #splash{--sp-sl1:#86b5e4;--sp-sl2:#5999da;--sp-sl3:#3b88d4;
 </script>
 <div id="authGate"><div class="gatecard">กำลังโหลด…</div></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
-<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script>window.APP_VER="1795271413";</script><script src="config.js"></script><script src="boot.js?v=1795271413"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script><script>window.APP_VER="1795272581";</script><script src="config.js"></script><script src="boot.js?v=1795272581"></script>
 </body>
 </html>
