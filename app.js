@@ -1365,6 +1365,8 @@ function exMeta(name){ for (const k of ['CH','LAT','LEG','SH','THK']){ const f =
 const allExNames = () => ['CH','LAT','LEG','SH','THK'].flatMap(k => accOf(k).map(e => e.n));
 const setsOf = a => (a.log || (a.w!=null ? [{w:a.w, reps:a.reps}] : [])).filter(s => s.w!=null || s.reps!=null);
 const setsStr = arr => arr.map(s => `${s.w!=null?fmt(s.w):'?'}×${s.reps ?? '?'}`).join(', ');
+// ให้แชทโค้ช/แชทตรวจเรียกจากหน้าเว็บได้: ตัวเลข "ครั้งหน้า" ของทุกท่าตามกฎของเว็บ (แหล่งเดียวที่ถูกต้อง)
+window.__trainerNext = () => { const o = {}; for (const l of sortedLogs()) for (const a of (l.workout?.acc || [])) if (!(a.name in o)) o[a.name] = null; for (const n of Object.keys(o)) o[n] = nextFor(n); return {rule: PROG_RULE_TEXT(), mode: progMode(), exercises: o}; };
 function exStatus(name, sess){
   const cur = sess[0], prev = sess[1];
   if (!cur || !cur.sets.length) return {k:'hold', t:'ยังไม่มีข้อมูล'};
