@@ -336,6 +336,29 @@ const ALTS = {
 };
 try { const X = window.__PROGRAM && window.__PROGRAM.extra; if (X){ const M = {HOW, SETUP, GIF, CORA, ALTS, VIDEO}; for (const [n,v] of Object.entries(X)) if (M[n] && v) Object.assign(M[n], v); } } catch(e){ console.error('program extra', e); }
 let swaps = {};
+// โน้ตประจำท่า (เช่น ตั้งเบาะระดับ 4 · ที่จับช่อง 2) — เก็บที่ program/notes {map:{ชื่อท่า: ข้อความ}} ขึ้นทุกครั้งที่เล่นท่านั้น
+let exNotes = {};
+function noteBox(name){
+  const v = exNotes[name] || '';
+  return `<div class="exnote${v?'':' empty'}" data-note="${esc(name)}"><span class="en-ic">📝</span><span class="en-t">${v ? esc(v) : 'เพิ่มโน้ตท่านี้ (เช่น ระดับเบาะ ที่จับ)'}</span></div>`;
+}
+function bindNotes(root){
+  root.querySelectorAll('[data-note]').forEach(el => el.onclick = () => {
+    if (el.querySelector('textarea') || guest) return;
+    const name = el.dataset.note, old = exNotes[name] || '';
+    el.classList.remove('empty');
+    el.innerHTML = `<textarea rows="2" maxlength="300" placeholder="เช่น เบาะระดับ 4 · ที่จับช่อง 2">${esc(old)}</textarea><div class="en-row"><button class="en-save primary">บันทึก</button><button class="en-cancel">ยกเลิก</button></div>`;
+    const ta = el.querySelector('textarea'); ta.focus();
+    const done = () => { el.outerHTML = noteBox(name); bindNotes(root); };
+    el.querySelector('.en-cancel').onclick = e => { e.stopPropagation(); done(); };
+    el.querySelector('.en-save').onclick = async e => {
+      e.stopPropagation(); const v = ta.value.trim(); const m = {...exNotes};
+      if (v) m[name] = v; else delete m[name];
+      exNotes = m; done();
+      try { await db.doc('program/notes').set({map: m, updatedAt: new Date().toISOString()}); } catch(err){ alert('บันทึกโน้ตไม่สำเร็จ ลองใหม่'); }
+    };
+  });
+}
 function accOf(k){
   return (DAYS[k]?.acc || []).map(ex => {
     const sw = swaps[ex.n];
@@ -536,7 +559,7 @@ function renderWorkout(){
     if (settings.tmPending?.[day.main] && !ls.prevCycle) finalizePendingTm(day.main);
     if (ls.lag) h += `<p class="tiny shiftnote">⏩ ${esc(shiftText(day.main, ls))}</p>`;
     const rows = mainSetRows(day.main, ls.idx, tm).filter(r => r.cls!=='warm');
-    h += `<div class="exlog main"><div class="exh"><span class="exname">${imgName(day.main, `1. ${LIFTS[day.main].th}`)}</span><span class="tiny">วอร์ม ${fmt(rnd(tm*.4))}·${fmt(rnd(tm*.5))}·${fmt(rnd(tm*.6))}</span></div>`;
+    h += `<div class="exlog main"><div class="exh"><span class="exname">${imgName(day.main, `1. ${LIFTS[day.main].th}`)}</span><span class="tiny">วอร์ม ${fmt(rnd(tm*.4))}·${fmt(rnd(tm*.5))}·${fmt(rnd(tm*.6))}</span></div>${noteBox(LIFTS[day.main].th)}`;
     rows.forEach((r, j) => {
       const sv = saved[j] || {};
       const isTop = r.cls==='topset';
@@ -549,7 +572,7 @@ function renderWorkout(){
     const a = accLog.find(x => x.name===ex.n) || {};
     const n = setsFor(ex, wi.idx), sug = suggestion(ex, wi.idx, curDate);
     const saved = a.log || (a.w!=null ? [{w:a.w, reps:a.reps}] : []);
-    h += `<div class="exlog"><div class="exh"><span class="exname">${imgName(ex.n, `${i+1+(day.main?1:0)}. ${esc(ex.n)}`)} <button class="swapbtn" data-swapbtn>⇄</button></span><span class="tiny">${deload ? `${n}×${esc(ex.r)} · เหลือแรง 2–3` : isFail(ex) ? `${n} เซ็ต · <b class="failtag">เล่นจนหมดแรง</b>` : `${n}×${esc(ex.r)} · เหลือแรง 1 ครั้ง`}</span></div>${!deload && isFail(ex) ? `<div class="tiny wpick">เลือกน้ำหนักที่หมดแรงราว ${esc(ex.r)} ครั้ง</div>` : ''}${swapBox(ex)}`;
+    h += `<div class="exlog"><div class="exh"><span class="exname">${imgName(ex.n, `${i+1+(day.main?1:0)}. ${esc(ex.n)}`)} <button class="swapbtn" data-swapbtn>⇄</button></span><span class="tiny">${deload ? `${n}×${esc(ex.r)} · เหลือแรง 2–3` : isFail(ex) ? `${n} เซ็ต · <b class="failtag">เล่นจนหมดแรง</b>` : `${n}×${esc(ex.r)} · เหลือแรง 1 ครั้ง`}</span></div>${!deload && isFail(ex) ? `<div class="tiny wpick">เลือกน้ำหนักที่หมดแรงราว ${esc(ex.r)} ครั้ง</div>` : ''}${noteBox(ex.n)}${swapBox(ex)}`;
     for (let j=0;j<n;j++){ const sv = saved[j] || {}; h += row('a', i, j, `เซ็ต ${j+1}`, sv.w ?? (sv.done || sug.w==null ? null : sug.w), sug.w!=null?fmt(sug.w):'กก.', sv.reps, ex.r, sv.done); }
     if (sug.w!=null && wi.idx<3) h += `<div class="tiny sugline${sug.up?' up':''}${sug.down?' down':''}">${sug.up?'⬆ ':sug.down?'⬇ ':''}${esc(sug.text)}</div>`;
     if (!deload) h += `<div class="upnext" data-up="${i}" hidden></div>`;
@@ -577,6 +600,7 @@ function renderWorkout(){
     list.forEach((_, i) => paintUp(i));
   }
   bindSwaps(card);
+  bindNotes(card);
   paintClock();
 }
 
@@ -818,7 +842,11 @@ renderPushCard();
 // ---------- daily form ----------
 const cycleEndN = () => settings?.cycleStart ? dayNum(settings.cycleStart) + 27 : (settings ? todayMonN() + 6 : Infinity);   // ยังไม่เริ่มโปรแกรม = ดูได้แค่สัปดาห์นี้
 const todayMonN = () => { const t = isoLocal(new Date()); return dayNum(t) - ((weekdayOf(t)+6)%7); };
-const minDayN = () => Math.min(todayMonN(), cycleEndN() - 6);
+// ย้อนดูได้ถึงสัปดาห์แรกของรอบ หรือวันแรกที่มีบันทึก (เดิมผิด: ล็อกไว้แค่สัปดาห์ปัจจุบัน เลยย้อนดูสัปดาห์ 1 ไม่ได้)
+const minDayN = () => { const mon = n => n - ((weekdayOf(fromNum(n))+6)%7); let m = todayMonN();
+  if (settings?.cycleStart) m = Math.min(m, mon(dayNum(settings.cycleStart)));
+  const f = sortedLogs()[0]?.date; if (f) m = Math.min(m, mon(dayNum(f)));
+  return Math.min(m, cycleEndN() - 6); };
 function clampDate(d){ let n = dayNum(d); const end = cycleEndN(); while (n > end) n -= 7; if (n < minDayN()) n = Math.min(dayNum(isoLocal(new Date())), end); return fromNum(n); }
 function fillForm(){
   curDate = clampDate(curDate);
@@ -2065,6 +2093,10 @@ route(); renderAll(); renderCoach(); renderSummary();
   }, onErr);
   db.collection('coach').orderBy('date','desc').limit(60).onSnapshot(s => { coach = s.docs.map(d => d.data()); renderCoach(); }, onErr);
   db.collection('proposals').orderBy('createdAt','desc').limit(60).onSnapshot(s => { props = s.docs.map(d => ({...d.data(), id: d.id || d.data().id})); renderCoach(); }, e => console.warn('proposals', e));
+  db.doc('program/notes').onSnapshot(s => {
+    const m = (s.exists && s.data()?.map) || {};
+    if (JSON.stringify(m) !== JSON.stringify(exNotes)){ exNotes = m; if (!document.querySelector('#workoutCard .exnote textarea')) renderWorkout(); }
+  }, onErr);
   db.doc('program/swaps').onSnapshot(s => {
     const m = (s.exists && s.data()?.map) || {};
     if (JSON.stringify(m) !== JSON.stringify(swaps)){ swaps = m; renderWorkout(); renderDayPlan(); renderSwapList(); renderSummary(); }
