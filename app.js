@@ -436,17 +436,29 @@ function weekInfo(date){
 }
 // ---------- ท่าหลักที่ไม่ได้ไป → เลื่อนทั้งรอบ (Wendler: เล่นต่อจากที่ค้าง) ----------
 // ทุกครั้งที่ข้ามวันท่าหลักในสัปดาห์ที่ไม่ใช่ Deload ท่านั้นจะช้ากว่าปฏิทิน 1 สัปดาห์ · ข้าม Deload ไม่ชดเชย
-function liftSkipped(date, lift){ const l = logs.get(date); return !!(l?.skipped && DAYS[l.dayType]?.main===lift && !trained(date)); }
+function liftSkipped(date, lift){
+  const l = logs.get(date); if (!(l?.skipped && DAYS[l.dayType]?.main===lift && !trained(date))) return false;
+  // โปรแกรมเลื่อนไปวันถัดไปในสัปดาห์เดียวกัน → ถ้ายังได้เล่นท่านี้ในสัปดาห์นี้ ไม่นับว่าขาด
+  const n = dayNum(date), mon = n - ((weekdayOf(date)+6)%7), plan = weekPlan(mon);
+  for (let d = n+1; d < mon+7; d++){ const ds = fromNum(d); if (DAYS[plan[ds]]?.main===lift && !logs.get(ds)?.skipped) return false; }
+  return true;
+}
 function liftState(lift, date){
   const tmNow = tmOf(lift), cyc = settings?.cycle || 1;
   if (!settings?.cycleStart) return {idx:0, tm:tmNow, cycle:cyc, lag:0};
   const s0 = dayNum(settings.cycleStart), dn = dayNum(date);
   if (dn < s0) return {idx:0, tm:tmNow, cycle:cyc, lag:0};
   let lag = settings.lag?.[lift] || 0;
-  for (const l of sortedLogs()){
-    const d = dayNum(l.date); if (d < s0 || d >= dn) continue;
-    if (!liftSkipped(l.date, lift)) continue;
-    const e = Math.floor((d - s0)/7) - lag, wave = e < 0 ? e + 4 : e;
+  // ทีละสัปดาห์: ถ้าท่านี้ไม่ได้เล่นในสัปดาห์นั้นเลย (ขาดวันของท่านี้ หรือโปรแกรมเลื่อนจนหลุดเกินวันอาทิตย์) → เลื่อนรอบท่านี้ 1 สัปดาห์
+  for (let mon = s0 - ((weekdayOf(settings.cycleStart)+6)%7); mon < dn; mon += 7){
+    const plan = weekPlan(mon); let has = false, skipD = null;
+    for (let d = mon; d < mon+7; d++){ const ds = fromNum(d); if (DAYS[plan[ds]]?.main !== lift) continue;
+      if (logs.get(ds)?.skipped && !trained(ds)){ if (skipD == null) skipD = d; }
+      else if (trained(ds) || d >= dn || WEEKDAY_DAY[weekdayOf(ds)] !== 'rest') has = true; }   // วันเสาร์-อาทิตย์ที่รับโปรแกรมเลื่อนมา ต้องเล่นจริงถึงนับ
+    if (has) continue;
+    const due = skipD != null ? skipD : mon + 7;               // ขาดชัดเจน = นับตั้งแต่วันที่กดขาด · หลุดท้ายสัปดาห์ = นับเมื่อจบสัปดาห์
+    if (skipD != null ? due >= dn : due > dn) continue;
+    const e = Math.floor((mon - s0)/7) - lag, wave = e < 0 ? e + 4 : e;
     if (wave >= 0 && wave < 3) lag++;
   }
   const e = Math.floor((dn - s0)/7) - lag;
@@ -852,7 +864,7 @@ function fillForm(){
   curDate = clampDate(curDate);
   renderOverPanel();
   const log = logs.get(curDate) || {};
-  $('#fDay').value = (log.dayType && DAYS[log.dayType]) ? log.dayType : WEEKDAY_DAY[weekdayOf(curDate)];
+  $('#fDay').value = plannedDay(curDate);
   loadedFor = curDate; formDirty = false;
   renderWeekNav(); renderWorkout();
 }
@@ -862,7 +874,7 @@ const WD = ['อา','จ','อ','พ','พฤ','ศ','ส'];
 async function setSkipped(date, on, reason=''){
   if (guest) return;
   const prev = logs.get(date) || {date, dayType: dayTypeFor(date)};
-  const doc = {...prev, date, dayType: prev.dayType || dayTypeFor(date), skipped: !!on, skipReason: on ? reason : null, updatedAt: new Date().toISOString()};
+  const doc = {...prev, date, dayType: on ? plannedDay(date) : (prev.dayType || dayTypeFor(date)), skipped: !!on, skipReason: on ? reason : null, updatedAt: new Date().toISOString()};
   if (!on){ delete doc.skipped; delete doc.skipReason; }
   logs.set(date, doc); formDirty = false;
   renderWorkout(); renderWeekNav(); renderFood(); renderSummary();
@@ -884,7 +896,7 @@ function renderWeekNav(){
   const canPrev = mon - 7 >= minDayN();
   let h = `<div class="wk-head"><button class="navbtn" data-wk="-7" aria-label="สัปดาห์ก่อน"${canPrev?'':' disabled'}>‹</button><div class="wk-lab"><b>${esc(lab)}</b><span>${fmtD(monS)} – ${fmtD(sunS)}</span></div><button class="navbtn" data-wk="7" aria-label="สัปดาห์ถัดไป"${canNext?'':' disabled title="ถึงสัปดาห์สุดท้ายของรอบแล้ว"'}>›</button></div><div class="daystrip">`;
   for (let i=0;i<7;i++){
-    const d = fromNum(mon+i), k = (logs.get(d)?.dayType && DAYS[logs.get(d).dayType]) ? logs.get(d).dayType : WEEKDAY_DAY[weekdayOf(d)];
+    const d = fromNum(mon+i), k = plannedDay(d);
     const sk = !!logs.get(d)?.skipped && k!=='rest';
     h += `<button class="dbtn${d===curDate?' on':''}${d===today?' today':''}${k==='rest'?' rest':''}${sk?' skip':''}" data-d="${d}">${trained(d)?'<span class="dot"></span>':''}<span class="dw">${WD[weekdayOf(d)]}</span><span class="dn">${+d.slice(8)}</span><span class="df">${sk?'ไม่ได้ไป':SHORT[k]}</span></button>`;
   }
@@ -1750,7 +1762,26 @@ function bindTargetKcal(){
 let sampleFn = null, foodDay = isoLocal(new Date()), pendingFood = null;
 const sumMeals = meals => meals.reduce((t,m) => ({kcal:t.kcal+(m.totals?.kcal||0), p:t.p+(m.totals?.p||0), c:t.c+(m.totals?.c||0), f:t.f+(m.totals?.f||0)}), {kcal:0,p:0,c:0,f:0});
 const sumItems = items => items.reduce((t,i) => ({kcal:t.kcal+(+i.kcal||0), p:t.p+(+i.protein||0), c:t.c+(+i.carbs||0), f:t.f+(+i.fat||0)}), {kcal:0,p:0,c:0,f:0});
-function dayTypeFor(date){ return logs.get(date)?.dayType || WEEKDAY_DAY[weekdayOf(date)]; }
+// ---------- โปรแกรมของแต่ละวัน: กด "วันนี้ไม่ได้ไป" แล้วโปรแกรมที่เหลือของสัปดาห์เลื่อนไปวันละ 1 วัน ----------
+// วันไหนบันทึกการฝึกแล้ว = ใช้โปรแกรมที่บันทึก · วันที่ขาด = โปรแกรมนั้นยกไปวันถัดไป (ใช้วันพักเสาร์-อาทิตย์รับได้) · ขึ้นสัปดาห์ใหม่ = เริ่มตามปกติ ส่วนที่ล้นหลังวันอาทิตย์ตัดทิ้ง
+function weekPlan(monN){
+  const days = [...Array(7)].map((_,i) => fromNum(monN+i));
+  const queue = days.map(d => WEEKDAY_DAY[weekdayOf(d)]).filter(k => k && k !== 'rest' && DAYS[k]);
+  const used = new Array(queue.length).fill(false);
+  const take = k => { const i = k ? queue.findIndex((q,j) => !used[j] && q===k) : used.indexOf(false); if (i >= 0){ used[i] = true; return queue[i]; } return null; };
+  const peek = () => { const i = used.indexOf(false); return i >= 0 ? queue[i] : null; };
+  const out = {}; let carry = 0;
+  for (const d of days){
+    const l = logs.get(d), def = WEEKDAY_DAY[weekdayOf(d)];
+    if (l?.workout && !l.skipped && l.dayType && DAYS[l.dayType]){ out[d] = l.dayType; take(l.dayType); continue; }   // บันทึกแล้ว = ใช้ตามที่บันทึก
+    if (l?.skipped && (def !== 'rest' || carry)){ out[d] = peek() || def; if (def !== 'rest') carry++; continue; }             // ขาด = ยกโปรแกรมไปวันถัดไป
+    if (def !== 'rest' || carry > 0){ const k = take(null); if (k){ out[d] = k; if (def === 'rest') carry--; continue; } }
+    out[d] = 'rest';
+  }
+  return out;
+}
+function plannedDay(date){ const n = dayNum(date); return weekPlan(n - ((weekdayOf(date)+6)%7))[date] || WEEKDAY_DAY[weekdayOf(date)]; }
+function dayTypeFor(date){ return plannedDay(date); }
 function renderFood(){
   if (!$('#foodTotals')) return;
   $('#foodDate').value = foodDay;
