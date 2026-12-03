@@ -561,11 +561,11 @@ function renderWorkout(){
   h += `<div class="sessclock" id="sessClock"></div>`;
   if (deload) h += `<p class="tiny" style="margin:0 0 6px">Deload: เบาลง เหลือแรง 2–3 ครั้ง</p>`;
   if (day.warm) h += `<p class="tiny" style="margin:0 0 6px"><b>วอร์มอัพ:</b> ${esc(day.warm)}</p>`;
-  const row = (k, i, j, label, w, wph, r, rph, done, cls='', fixed=false) => `<div class="srow ${cls}${done?' done':''}"><span class="sl">${esc(label)}</span>
+  const row = (k, i, j, label, w, wph, r, rph, done, cls='', fixed=false, at=null) => `<div class="srow ${cls}${done?' done':''}"><span class="sl">${esc(label)}</span>
       ${fixed ? `<span class="fixw" data-k="${k}" data-i="${i}" data-j="${j}" data-w="${w}">${fmt(w)} กก.</span>` : `<input class="sw" data-k="${k}" data-i="${i}" data-j="${j}" data-f="w" type="number" step="0.5" inputmode="decimal" value="${w ?? ''}" placeholder="${wph ?? 'กก.'}">`}
       <span class="x">×</span>
       <input class="sr" data-k="${k}" data-i="${i}" data-j="${j}" data-f="reps" type="number" inputmode="numeric" value="${r ?? ''}" placeholder="${esc(rph ?? 'ครั้ง')}">
-      <button class="restbtn${done?' on':''}" data-k="${k}" data-i="${i}" data-j="${j}">${done?'✓ เสร็จ':'✓ พัก'}</button></div>`;
+      <button class="restbtn${done?' on':''}" data-k="${k}" data-i="${i}" data-j="${j}"${done && at ? ` data-at="${esc(at)}"` : ''}>${done?'✓ เสร็จ':'✓ พัก'}</button></div>`;
   if (day.main){
     const ls = liftState(day.main, curDate), tm = ls.tm, saved = log.mainSets || [];
     if (settings.tmPending?.[day.main] && !ls.prevCycle) finalizePendingTm(day.main);
@@ -575,7 +575,7 @@ function renderWorkout(){
     rows.forEach((r, j) => {
       const sv = saved[j] || {};
       const isTop = r.cls==='topset';
-      h += row('m', 0, j, r.no + (isTop?' ★':''), r.w, null, sv.reps, r.reps, sv.done, isTop?'top':'', true);
+      h += row('m', 0, j, r.no + (isTop?' ★':''), r.w, null, sv.reps, r.reps, sv.done, isTop?'top':'', true, sv.at);
     });
     h += `</div>`;
   }
@@ -584,8 +584,8 @@ function renderWorkout(){
     const a = accLog.find(x => x.name===ex.n) || {};
     const n = setsFor(ex, wi.idx), sug = suggestion(ex, wi.idx, curDate);
     const saved = a.log || (a.w!=null ? [{w:a.w, reps:a.reps}] : []);
-    h += `<div class="exlog"><div class="exh"><span class="exname">${imgName(ex.n, `${i+1+(day.main?1:0)}. ${esc(ex.n)}`)} <button class="swapbtn" data-swapbtn>⇄</button></span><span class="tiny">${deload ? `${n}×${esc(ex.r)} · เหลือแรง 2–3` : isFail(ex) ? `${n} เซ็ต · <b class="failtag">เล่นจนหมดแรง</b>` : `${n}×${esc(ex.r)} · เหลือแรง 1 ครั้ง`}</span></div>${!deload && isFail(ex) ? `<div class="tiny wpick">เลือกน้ำหนักที่หมดแรงราว ${esc(ex.r)} ครั้ง</div>` : ''}${noteBox(ex.n)}${swapBox(ex)}`;
-    for (let j=0;j<n;j++){ const sv = saved[j] || {}; h += row('a', i, j, `เซ็ต ${j+1}`, sv.w ?? (sv.done || sug.w==null ? null : sug.w), sug.w!=null?fmt(sug.w):'กก.', sv.reps, ex.r, sv.done); }
+    h += `<div class="exlog${a.skipped?' exskipped':''}" data-exi="${i}"><div class="exh"><span class="exname">${imgName(ex.n, `${i+1+(day.main?1:0)}. ${esc(ex.n)}`)} <button class="swapbtn" data-swapbtn>⇄</button></span><span class="tiny">${deload ? `${n}×${esc(ex.r)} · เหลือแรง 2–3` : isFail(ex) ? `${n} เซ็ต · <b class="failtag">เล่นจนหมดแรง</b>` : `${n}×${esc(ex.r)} · เหลือแรง 1 ครั้ง`}</span></div>${!deload && isFail(ex) ? `<div class="tiny wpick">เลือกน้ำหนักที่หมดแรงราว ${esc(ex.r)} ครั้ง</div>` : ''}<div class="exbar"><span class="extime" data-ext="${i}"></span><button class="exskip" data-exskip="${i}">${a.skipped ? '↺ กลับมาเล่นท่านี้' : 'ไม่ได้เล่นท่านี้'}</button></div><div class="exskipnote">ข้ามท่านี้วันนี้ · ไม่นับคิดน้ำหนักครั้งหน้า</div>${noteBox(ex.n)}${swapBox(ex)}`;
+    for (let j=0;j<n;j++){ const sv = saved[j] || {}; h += row('a', i, j, `เซ็ต ${j+1}`, sv.w ?? (sv.done || sug.w==null ? null : sug.w), sug.w!=null?fmt(sug.w):'กก.', sv.reps, ex.r, sv.done, '', false, sv.at); }
     if (sug.w!=null && wi.idx<3) h += `<div class="tiny sugline${sug.up?' up':''}${sug.down?' down':''}">${sug.up?'⬆ ':sug.down?'⬇ ':''}${esc(sug.text)}</div>`;
     if (!deload) h += `<div class="upnext" data-up="${i}" hidden></div>`;
     h += `</div>`;
@@ -613,6 +613,12 @@ function renderWorkout(){
   }
   bindSwaps(card);
   bindNotes(card);
+  card.querySelectorAll('[data-exskip]').forEach(b => b.onclick = e => {
+    e.preventDefault(); const box = b.closest('.exlog'), on = !box.classList.contains('exskipped');
+    box.classList.toggle('exskipped', on); b.textContent = on ? '↺ กลับมาเล่นท่านี้' : 'ไม่ได้เล่นท่านี้';
+    formDirty = true; autoSave(); paintExTimes();
+  });
+  paintExTimes();
   paintClock();
 }
 
@@ -706,7 +712,32 @@ function paintClock(){
   el.querySelector('.fin').onclick = () => save(false);
   el.querySelector('.clr').onclick = sessClear;
 }
-setInterval(paintClock, 1000);
+// ---------- เวลาของแต่ละท่า: เริ่ม = เซ็ตสุดท้ายของท่าก่อนหน้า (หรือเวลาเริ่มเล่น) · จบ = กด ✓ เซ็ตสุดท้ายของท่านี้ ----------
+function exTimes(i){
+  const card = $('#workoutCard'); if (!card) return null;
+  const mine = [...card.querySelectorAll(`.restbtn[data-k="a"][data-i="${i}"]`)];
+  const at = mine.filter(b => b.dataset.at).map(b => Date.parse(b.dataset.at)).filter(isFinite).sort((a,b)=>a-b);
+  if (!at.length) return null;
+  const others = [...card.querySelectorAll('.restbtn[data-at]')].filter(b => !mine.includes(b)).map(b => Date.parse(b.dataset.at)).filter(x => isFinite(x) && x < at[0]);
+  let start = others.length ? Math.max(...others) : (sess.start ? Date.parse(sess.start) : null);
+  if (start == null || start > at[0]) start = at[0];
+  const done = mine.every(b => b.classList.contains('on'));
+  const end = done ? at[at.length-1] : null, ms = (end ?? Date.now()) - start;
+  return {start:new Date(start).toISOString(), end: end ? new Date(end).toISOString() : null, min: Math.round(ms/60000*10)/10, ms, done};
+}
+function paintExTimes(){
+  const card = $('#workoutCard'); if (!card) return;
+  card.querySelectorAll('[data-ext]').forEach(el => {
+    if (el.closest('.exskipped')){ el.textContent = ''; return; }
+    const i = el.dataset.ext, tt = exTimes(i);
+    if (!tt){ const a = (logs.get(curDate)?.workout?.acc || [])[+i]; el.textContent = a?.min != null ? `⏱ ${fmt(a.min,0)} นาที` : ''; el.className = 'extime'; return; }
+    const s = Math.floor(tt.ms/1000);
+    if (tt.done){ el.textContent = `⏱ ท่านี้ ${Math.max(1, Math.round(tt.ms/60000))} นาที`; el.className = 'extime end'; }
+    else if (curDate===isoLocal(new Date())){ el.textContent = `⏱ ท่านี้ ${Math.floor(s/60)}:${pad(s%60)}`; el.className = 'extime live'; }
+    else { el.textContent = ''; }
+  });
+}
+setInterval(() => { paintClock(); try { paintExTimes(); } catch(e){} }, 1000);
 
 // ---------- rest timer ----------
 const restSecOf = ex => kOf(ex)==='c' ? 150 : 105;
@@ -719,8 +750,9 @@ function setLabel(btn, day, list){
 function onRest(btn, day, list){
   formDirty = true;
   const row = btn.closest('.srow');
-  if (btn.classList.contains('on')){ btn.classList.remove('on'); btn.textContent = '✓ พัก'; row.classList.remove('done'); autoSave(); return; }
+  if (btn.classList.contains('on')){ btn.classList.remove('on'); btn.textContent = '✓ พัก'; row.classList.remove('done'); delete btn.dataset.at; paintExTimes(); autoSave(); return; }
   btn.classList.add('on'); btn.textContent = '✓ เสร็จ'; row.classList.add('done');
+  if (curDate===isoLocal(new Date())) btn.dataset.at = new Date().toISOString();
   if (curDate===isoLocal(new Date())){ const now = new Date().toISOString(); if (!sess.start) sess.start = now; sess.last = now; sess.end = null; sessKeep(); paintClock(); }
   const wIn = row.querySelector('input[data-f="w"]');
   if (wIn && !wIn.value){
@@ -728,7 +760,8 @@ function onRest(btn, day, list){
     wIn.value = prevRow?.querySelector('input[data-f="w"]')?.value || num(wIn.placeholder) || '';
   }
   autoSave();
-  const all = [...$('#workoutCard').querySelectorAll('.restbtn')];
+  paintExTimes();
+  const all = [...$('#workoutCard').querySelectorAll('.restbtn')].filter(b => !b.closest('.exskipped'));
   const nextBtn = all.slice(all.indexOf(btn)+1).find(b => !b.classList.contains('on')) || all.find(b => !b.classList.contains('on'));
   if (!nextBtn){ stopTimer(); showTimerDone('ครบทุกเซ็ตแล้ว 💪 กด "บันทึกวันนี้" แล้วไปคาร์ดิโอ'); return; }
   const {k,i} = btn.dataset;
@@ -916,7 +949,7 @@ function collectWorkout(){
   const read = (k,i) => [...card.querySelectorAll(`.restbtn[data-k="${k}"][data-i="${i}"]`)].map(b => {
     const q = f => num(card.querySelector(`input[data-k="${k}"][data-i="${i}"][data-j="${b.dataset.j}"][data-f="${f}"]`)?.value);
     const fx = card.querySelector(`.fixw[data-k="${k}"][data-i="${i}"][data-j="${b.dataset.j}"]`);
-    return {w: fx ? num(fx.dataset.w) : q('w'), reps:q('reps'), done:b.classList.contains('on')};
+    return {w: fx ? num(fx.dataset.w) : q('w'), reps:q('reps'), done:b.classList.contains('on'), ...(b.dataset.at ? {at:b.dataset.at} : {})};
   });
   const w = {day:key, cycle:settings?.cycle||1, week: wi.notStarted ? 0 : wi.idx+1, ...(wi.notStarted ? {prestart:true} : {calWeek: wi.idx+1})};
   if (sess.start){ w.startedAt = sess.start; w.lastSetAt = sess.last; w.endedAt = sess.end; w.durationMin = sessMin(); }
@@ -930,7 +963,9 @@ function collectWorkout(){
   }
   w.acc = (renderedAcc || accOf(key)).map((ex,i) => {
     const lg = read('a', i), filled = lg.filter(s => s.w!=null || s.reps!=null), last = filled[filled.length-1] || {};
-    return {name:ex.n, m:ex.m, sets:setsFor(ex, wi.idx), log:lg, w:last.w ?? null, reps:last.reps ?? null, setsDone:lg.filter(s=>s.done).length, done: lg.length>0 && lg.every(s=>s.done)};
+    if (card.querySelector(`.exlog[data-exi="${i}"]`)?.classList.contains('exskipped')) return {name:ex.n, m:ex.m, sets:setsFor(ex, wi.idx), skipped:true, log:[], w:null, reps:null, setsDone:0, done:false};
+    const tt = exTimes(i);
+    return {name:ex.n, m:ex.m, sets:setsFor(ex, wi.idx), log:lg, w:last.w ?? null, reps:last.reps ?? null, setsDone:lg.filter(s=>s.done).length, done: lg.length>0 && lg.every(s=>s.done), ...(tt ? {startedAt:tt.start, endedAt:tt.end, min:tt.min} : {})};
   });
   return w;
 }
